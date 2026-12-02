@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
       navContainer.innerHTML = html;
       initNavigationMenu();
       initThemeToggle();
+      injectMemberCTA();
     })
     .catch(error => {
       console.error('Fehler beim Laden der Navigation:', error);
@@ -208,6 +209,61 @@ function initNavigationMenu() {
       document.body.classList.remove('no-scroll');
     }
   });
+}
+
+/* -----------------------------------------------------------------
+ *  "Mitglied werden"-CTA zur Laufzeit in die Navigation einfügen.
+ *  Die Quelldateien (navigationneu.html / navigation.css) bleiben
+ *  unangetastet – nur der DOM wird ergänzt.
+ *  - Desktop: gelber Button rechts neben dem Menü
+ *  - Mobile:  gelber Punkt ganz unten im Burger-Menü
+ * ----------------------------------------------------------------- */
+function injectMemberCTA() {
+  const nav = document.querySelector('.nav');
+  const toggleBtn = document.querySelector('.menu-toggle');
+  const navMenu = document.querySelector('.nav-main-menu');
+
+  if (!nav || !toggleBtn || !navMenu) {
+    return;
+  }
+
+  /* Bereits eingefügt? */
+  if (nav.querySelector('.nav-cta')) {
+    return;
+  }
+
+  /* Styles (werden nur einmal ergänzt) */
+  if (!document.getElementById('nav-cta-styles')) {
+    const style = document.createElement('style');
+    style.id = 'nav-cta-styles';
+    style.textContent = [
+      '.nav-cta{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--second-color,#ffc107);color:#333;font-weight:600;font-size:.95rem;padding:10px 20px;border-radius:999px;box-shadow:0 2px 10px rgba(255,193,7,.4);transition:background .2s ease,transform .2s ease;text-decoration:none;white-space:nowrap;margin-left:1rem;opacity:1}',
+      '.nav-cta:hover{background:#ffd54f;transform:translateY(-1px)}',
+      '.nav-mobile-cta{display:none}',
+      '@media only screen and (max-width:1030px){',
+      '.nav-cta{display:none}',
+      '.nav-mobile-cta{display:block}',
+      '.nav-mobile-cta a{display:block;background:var(--second-color,#ffc107);color:#333;font-weight:600;text-align:center;padding:14px 20px;border-radius:999px;margin-top:8px}',
+      '}'
+    ].join('');
+    document.head.appendChild(style);
+  }
+
+  /* Desktop-Button vor dem Burger-Button einfügen */
+  const desktopCta = document.createElement('a');
+  desktopCta.href = '/verein/mitglied-werden';
+  desktopCta.className = 'nav-cta';
+  desktopCta.textContent = 'Mitglied werden';
+  nav.insertBefore(desktopCta, toggleBtn);
+
+  /* Mobile: Punkt ans Ende des Menüs */
+  const mobileLi = document.createElement('li');
+  mobileLi.className = 'nav-mobile-cta';
+  const mobileLink = document.createElement('a');
+  mobileLink.href = '/verein/mitglied-werden';
+  mobileLink.textContent = 'Mitglied werden';
+  mobileLi.appendChild(mobileLink);
+  navMenu.appendChild(mobileLi);
 }
 
 /* -----------------------------------------------------------------
