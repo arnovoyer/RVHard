@@ -347,6 +347,22 @@ $currentName = fg2_displayname();
             border-radius: 5px; padding: 1px 6px; font-size: 0.78rem; font-family: inherit; color: var(--site-text);
         }
 
+        /* ---- Automatische Startnummern-Erkennung (offline OCR) ---- */
+        .fg-ocrbar {
+            display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;
+            margin: 0.6rem 0 0.2rem; padding: 0.7rem 0.9rem;
+            background: var(--site-surface-soft); border: 1px dashed var(--site-border); border-radius: var(--radius-md);
+        }
+        .fg-ocrbar__toggle { display: flex; align-items: center; gap: 0.5rem; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
+        .fg-ocrbar__toggle input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent-yellow); cursor: pointer; }
+        .fg-ocrbar__status { font-size: 0.8rem; color: var(--site-muted); margin-left: auto; }
+        .fg-bib-auto {
+            display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.4rem;
+            padding: 1px 6px; border-radius: var(--radius-pill);
+            background: var(--accent-yellow); color: #111; font-size: 0.64rem; font-weight: 700;
+        }
+        .fg-photo-card__body input.bibs.is-auto { border-color: var(--accent-yellow); box-shadow: 0 0 0 3px rgba(255, 193, 7, .18); }
+
         /* ===== UPLOAD / PUBLISH STATUS BOX ===== */
         .fg-publish {
             padding: 1.5rem;
@@ -577,6 +593,21 @@ $currentName = fg2_displayname();
                 </span>
             </div>
 
+            <!-- 🤖 Automatische Startnummern-Erkennung (offline OCR, kostenlos) -->
+            <div class="fg-ocrbar">
+                <label class="fg-ocrbar__toggle" for="ocr-enable">
+                    <input type="checkbox" id="ocr-enable" checked>
+                    <span><i class="fa-solid fa-wand-magic-sparkles"></i> Startnummern beim Hochladen automatisch erkennen (OCR, offline)</span>
+                </label>
+                <button class="fg-btn fg-btn--outline" id="ocr-selected" type="button">
+                    <i class="fa-solid fa-magnifying-glass"></i> Für ausgewählte erkennen
+                </button>
+                <button class="fg-btn fg-btn--outline" id="ocr-stop" type="button" style="display:none;">
+                    <i class="fa-solid fa-stop"></i> Stoppen
+                </button>
+                <span class="fg-ocrbar__status" id="ocr-status"></span>
+            </div>
+
             <div id="photo-grid" class="fg-photo-grid"></div>
             <div id="empty-msg" class="fg-empty" style="margin-top:1rem;">
                 <strong>Keine Bilder geladen.</strong><br>Bilder hier reinziehen!
@@ -682,6 +713,9 @@ $currentName = fg2_displayname();
             </div>
         </div>
     </div>
+
+    <!-- Offline OCR-Modul für Startnummern (Tesseract.js wird erst bei Bedarf nachgeladen) -->
+    <script src="../assets/bib-ocr.js?v=20261202a"></script>
 
     <script>
     /* ============================================================
@@ -1123,15 +1157,18 @@ $currentName = fg2_displayname();
         if (!files || files.length === 0) return;
         if (!currentEventId) { alert('Bitte zuerst ein Event auswählen!'); return; }
         let added = 0;
+        const addedPhotos = [];
         for (const file of files) {
             try {
                 const url = URL.createObjectURL(file);
                 _objectUrls.add(url);
-                uploadedPhotos.push({
+                const photo = {
                     id: `p${++idCounter}`, _event: currentEventId,
                     file, previewUrl: url, filename: file.name,
                     bibNumbers: [], _selected: true
-                });
+                };
+                uploadedPhotos.push(photo);
+                addedPhotos.push(photo);
                 added++;
             } catch(e) { console.warn('Bild konnte nicht geladen werden:', file.name, e); }
         }
@@ -1139,6 +1176,8 @@ $currentName = fg2_displayname();
         if (added > 0) {
             renderPhotos();
             document.getElementById('photo-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            /* 🤖 Automatische Startnummern-Erkennung (nur wenn in der OCR-Leiste aktiviert) */
+            fgOcrEnqueue(addedPhotos);
         }
     }
 
@@ -1163,6 +1202,8 @@ $currentName = fg2_displayname();
         const bibBadge = (p.bibNumbers||[]).map(b => /^\d+$/.test(String(b).trim()) ? '#' + b : b).join(' ');
         const sel = p._selected ? 'selected' : '';
         const hasBibs = (p.bibNumbers||[]).length > 0;
+        const isAuto = hasBibs && p._autoBib === true;
+        const autoBadge = isAuto ? `<span class="fg-bib-auto" title="Automatisch per OCR erkannt – bitte prüfen!"><i class="fa-solid fa-wand-magic-sparkles"></i> auto</span>` : '';
         return `
             <div class="fg-photo-card ${sel}" data-id="${p.id}" style="contain: layout paint style;">
                 <div class="fg-photo-card__header js-lb-open" style="cursor: zoom-in;" title="öffnen + bearbeiten" data-id="${p.id}">
@@ -1175,8 +1216,8 @@ $currentName = fg2_displayname();
                 <div class="fg-photo-card__body">
                     <div class="fg-photo-card__title"><i class="fa-regular fa-file-image"></i> ${p.filename}</div>
                     <div>
-                        <label>STARTNUMMER / KATEGORIE</label>
-                        <input type="text" class="bibs js-bib" placeholder="42, 12 oder U7-U9" value="${bibStr}" data-id="${p.id}" autocomplete="off">
+                        <label>STARTNUMMER / KATEGORIE${autoBadge}</label>
+                        <input type="text" class="bibs js-bib${isAuto ? ' is-auto' : ''}" placeholder="42, 12 oder U7-U9" value="${bibStr}" data-id="${p.id}" autocomplete="off">
                     </div>
                 </div>
             </div>
@@ -1278,7 +1319,7 @@ $currentName = fg2_displayname();
         $pg.querySelectorAll('.js-bib').forEach(i => i.addEventListener('change', e => {
             const id = e.target.getAttribute('data-id');
             const p = uploadedPhotos.find(x => x.id === id);
-            if (p) { p.bibNumbers = parseBibs(e.target.value); updatePhotoCard(id); }
+            if (p) { p.bibNumbers = parseBibs(e.target.value); p._autoBib = false; updatePhotoCard(id); }
             updateBulk();
         }));
         /* Löschen (1 Klick) */
@@ -1308,7 +1349,7 @@ $currentName = fg2_displayname();
         if (bibInput) bibInput.addEventListener('change', e => {
             const id = bibInput.getAttribute('data-id');
             const p = uploadedPhotos.find(x => x.id === id);
-            if (p) { p.bibNumbers = parseBibs(bibInput.value); updatePhotoCard(id); updateBulk(); }
+            if (p) { p.bibNumbers = parseBibs(bibInput.value); p._autoBib = false; updatePhotoCard(id); updateBulk(); }
         });
         const delBtn = cardEl.querySelector('.js-del');
         if (delBtn) delBtn.addEventListener('click', e => {
@@ -1578,6 +1619,82 @@ $currentName = fg2_displayname();
         if (!list.length) { alert('Keine Bilder geladen – bitte zuerst Bilder reinziehen oder ein Event wählen.'); return; }
         const firstUntagged = list.find(p => !(p.bibNumbers || []).length) || list[0];
         lbOpenById(firstUntagged.id);
+    });
+
+    /* ================================================================
+     *  🤖 AUTOMATISCHE STARTNUMMERN-ERKENNUNG (offline OCR)
+     *  Läuft nur im Browser, kostenlos. Erkannte Nummern werden ins
+     *  Startnummern-Feld übernommen und mit „auto" markiert.
+     * ================================================================ */
+    const OCR_LS_KEY   = 'rvhard-ocr-enabled';
+    const $ocrEnable   = document.getElementById('ocr-enable');
+    const $ocrStatus   = document.getElementById('ocr-status');
+    const $ocrStop     = document.getElementById('ocr-stop');
+    const $ocrSelected = document.getElementById('ocr-selected');
+    let _ocrTotal = 0, _ocrDone = 0;
+
+    /* Einstellung merken (Standard: an) */
+    try {
+        if (localStorage.getItem(OCR_LS_KEY) === '0' && $ocrEnable) $ocrEnable.checked = false;
+    } catch (e) {}
+
+    if ($ocrEnable) $ocrEnable.addEventListener('change', () => {
+        try { localStorage.setItem(OCR_LS_KEY, $ocrEnable.checked ? '1' : '0'); } catch (e) {}
+        if ($ocrEnable.checked) {
+            /* Nachträglich aktiviert → schon geladene, noch nicht getaggte Fotos einreihen */
+            fgOcrEnqueue(getCurrentPhotoList().filter(p => p.file && !(p.bibNumbers || []).length));
+        }
+    });
+
+    /* Fotos zur Erkennung einreihen (nur wenn Automatik aktiv) */
+    function fgOcrEnqueue(photos) {
+        if (!$ocrEnable || !$ocrEnable.checked) return;
+        if (!window.FGBibOcr) return;
+        const list = (photos || []).filter(p => p && p.file && !(p.bibNumbers || []).length);
+        if (!list.length) return;
+        _ocrTotal += list.length;
+        window.FGBibOcr.enqueue(list);
+        fgOcrUpdateStatus();
+    }
+
+    /* Statuszeile + Stopp-Button aktualisieren */
+    function fgOcrUpdateStatus() {
+        if (!$ocrStatus) return;
+        const running = window.FGBibOcr ? window.FGBibOcr.isRunning() : false;
+        const pending = window.FGBibOcr ? window.FGBibOcr.queueLength() : 0;
+        if (running || pending) {
+            $ocrStatus.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Erkenne Startnummern… (${_ocrDone}/${_ocrTotal})`;
+            if ($ocrStop) $ocrStop.style.display = '';
+        } else {
+            if ($ocrStop) $ocrStop.style.display = 'none';
+            if (_ocrDone > 0) $ocrStatus.innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--a-success);"></i> ${_ocrDone} Bild(er) automatisch geprüft`;
+            else $ocrStatus.textContent = '';
+        }
+    }
+
+    if (window.FGBibOcr) {
+        window.FGBibOcr.on({
+            onState: () => fgOcrUpdateStatus(),
+            onResult: (photo) => {
+                _ocrDone++;
+                /* Betroffene Karte aktualisieren, falls gerade sichtbar */
+                if (photo._event === currentEventId) { updatePhotoCard(photo.id); updateBulk(); }
+            }
+        });
+    }
+
+    if ($ocrStop) $ocrStop.addEventListener('click', () => { if (window.FGBibOcr) window.FGBibOcr.stop(); });
+
+    if ($ocrSelected) $ocrSelected.addEventListener('click', () => {
+        if (!window.FGBibOcr) { alert('OCR-Modul konnte nicht geladen werden.'); return; }
+        const sel = getCurrentPhotoList().filter(p => p._selected && p.file && !(p.bibNumbers || []).length);
+        if (!sel.length) {
+            alert('Keine passenden Bilder ausgewählt.\n\nHinweis: Nur frisch gezogene Bilder (noch nicht getaggt) können offline erkannt werden.');
+            return;
+        }
+        _ocrTotal += sel.length;
+        window.FGBibOcr.enqueue(sel);
+        fgOcrUpdateStatus();
     });
 
     /* ================================================================
