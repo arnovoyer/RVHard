@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
       initNavigationMenu();
       initThemeToggle();
       injectMemberCTA();
+      consolidateMenu();
     })
     .catch(error => {
       console.error('Fehler beim Laden der Navigation:', error);
@@ -237,6 +238,10 @@ function injectMemberCTA() {
     const style = document.createElement('style');
     style.id = 'nav-cta-styles';
     style.textContent = [
+      /* Desktop: Menü + Button nach rechts schieben (schließt die Lücke) */
+      '@media only screen and (min-width:1031px){',
+      '.nav-main-menu{margin-left:auto}',
+      '}',
       '.nav-cta{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--second-color,#ffc107);color:#333;font-weight:600;font-size:.95rem;padding:10px 20px;border-radius:999px;box-shadow:0 2px 10px rgba(255,193,7,.4);transition:background .2s ease,transform .2s ease;text-decoration:none;white-space:nowrap;margin-left:1rem;opacity:1}',
       '.nav-cta:hover{background:#ffd54f;transform:translateY(-1px)}',
       '.nav-mobile-cta{display:none}',
@@ -264,6 +269,48 @@ function injectMemberCTA() {
   mobileLink.textContent = 'Mitglied werden';
   mobileLi.appendChild(mobileLink);
   navMenu.appendChild(mobileLi);
+}
+
+/* -----------------------------------------------------------------
+ *  Menüpunkte zusammenfassen (nicht die Quelle navigationneu.html).
+ *  - "Aktuell" + "Fotos" -> ein Punkt "Aktuelles & Fotos"
+ *    (News, Termine, Fotogalerie, Bilder hochladen)
+ * ----------------------------------------------------------------- */
+function consolidateMenu() {
+  const navMenu = document.querySelector('.nav-main-menu');
+  if (!navMenu) return;
+
+  const items = Array.from(navMenu.children);
+
+  let fotosLi = null;
+  let aktuellLi = null;
+
+  for (const li of items) {
+    const link = li.querySelector(':scope > a');
+    const txt = link ? link.textContent.trim() : '';
+    if (txt.includes('Fotos')) fotosLi = li;
+    if (txt.includes('Aktuell')) aktuellLi = li;
+  }
+
+  if (!fotosLi || !aktuellLi) return;
+
+  /* Fotos-Untermenü in Aktuell verschieben */
+  const fotosUl = fotosLi.querySelector(':scope > .dropdown-content');
+  const aktuellUl = aktuellLi.querySelector(':scope > .dropdown-content');
+  if (fotosUl && aktuellUl) {
+    while (fotosUl.firstChild) {
+      aktuellUl.appendChild(fotosUl.firstChild);
+    }
+  }
+
+  /* Aktuell umbenennen */
+  const aktuellLink = aktuellLi.querySelector(':scope > a');
+  if (aktuellLink) {
+    aktuellLink.firstChild.textContent = 'Aktuelles & Fotos ';
+  }
+
+  /* Fotos Top-Level entfernen */
+  fotosLi.remove();
 }
 
 /* -----------------------------------------------------------------

@@ -178,7 +178,7 @@ ${marker}
 
   <footer id="site-footer"></footer>
 
-  <script src="/assets/navigation-loader.js"></script>
+  <script src="/assets/navigation-loader.js?v=20261203b"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       try {
